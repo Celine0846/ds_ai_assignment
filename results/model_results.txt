@@ -1,0 +1,24 @@
+서울 아파트 매매가 모델 학습 결과
+
+원본 데이터 크기: (135053, 21)
+정제 후 데이터 크기: (74893, 21)
+IsolationForest 학습 데이터 이상치 제거 개수: 600
+제거된 행의 평균 매매가: 393299.76 만원
+남은 행의 평균 매매가: 124471.68 만원
+
+알고리즘별 5-fold 교차검증 결과 (R² 평균 및 표준편차):
+                       모델  평균 R²   표준편차
+    RandomForestRegressor 0.9409 0.0023
+GradientBoostingRegressor 0.8138 0.0032
+    DecisionTreeRegressor 0.7958 0.0170
+         LinearRegression 0.7883 0.0059
+                    Ridge 0.7883 0.0059
+
+GridSearchCV 최적 파라미터: {'randomforestregressor__max_depth': 20, 'randomforestregressor__min_samples_leaf': 2, 'randomforestregressor__n_estimators': 200}
+GridSearchCV 최고 평균 R²: 0.9224
+
+평가 데이터 R²: 0.9155
+평가 데이터 MAE: 15315.50 만원
+평가 데이터 RMSE: 26592.28 만원
+정확도 기준(R² ≥ 0.80) 통과 여부: 통과
+모델 파일 크기: 37.38 MB

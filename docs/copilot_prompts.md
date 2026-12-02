@@ -20,3 +20,18 @@
 9. 최종 평가: 최적 모델로 평가 데이터의 R², MAE, RMSE 출력. "정확도 기준(R² ≥ 0.80) 통과 여부"도 출력. 실제값 vs 예측값 산점도를 figures에 저장.
 10. 저장: joblib.dump로 최적 모델을 models/apt_price_model.joblib에 저장. 그리고 앱에서 입력값 검증과 비교에 쓸 정보(자치구별 법정동 목록, 면적·층·건축년도의 최솟값/최댓값, 자치구별 ㎡당 평균 매매가, 평가 데이터 MAE)를 딕셔너리로 만들어 models/apt_price_meta.joblib에 저장. models 폴더가 없으면 생성.
 11. 각 단계마다 한국어 주석을 달고, 경로는 pathlib의 Path(__file__) 기준으로 지정해줘.
+
+## 프롬프트 2 — 모델 파일 크기 축소 및 결과 기록 (train_model.py 수정)
+
+train_model.py를 다음과 같이 수정하고 다시 실행해줘.
+1. 저장된 모델 파일(models/apt_price_model.joblib)이 약 857MB로 너무 커서 앱 실행이 느려. GridSearchCV 탐색 범위를 n_estimators [100, 200], max_depth [15, 20], min_samples_leaf [2, 4]로 바꿔서 과대적합과 모델 크기를 함께 줄이고, joblib.dump에 compress=3 옵션을 추가해줘. 저장 후 모델 파일 크기(MB)를 출력해줘.
+2. 실행 결과를 보고서에 쓸 수 있도록 results/model_results.txt 파일에 저장해줘: 원본/정제 후 데이터 크기, IsolationForest 제거 개수, 알고리즘별 5-fold 교차검증 R² 평균·표준편차 표, GridSearchCV 최적 파라미터와 점수, 평가 데이터 R²·MAE·RMSE, R² ≥ 0.80 통과 여부, 모델 파일 크기. (콘솔 출력도 그대로 유지)
+3. 나머지 코드는 바꾸지 마.
+
+## 프롬프트 3 — 이상치 처리 기준 수정 (train_model.py 수정)
+
+train_model.py에서 교차검증 R²(약 0.92~0.94)보다 평가 데이터 R²(0.858)가 크게 낮게 나왔어. 원인을 확인해 보니 IsolationForest에 레이블(물건금액)까지 넣어서, 실제로 존재하는 고가 아파트 거래(제거된 행의 평균 약 57억 원)를 이상치로 지워버렸기 때문이야. 다음과 같이 수정하고 다시 실행해줘.
+1. IsolationForest는 레이블(물건금액)을 빼고 숫자형 피쳐(건물면적(㎡), 층, 건축년도)만으로 fit_predict 하도록 바꿔줘. 학습 데이터에만 적용하는 것은 그대로 유지.
+2. 제거된 행과 남은 행의 평균 매매가를 각각 출력하고 results/model_results.txt에도 기록해줘.
+3. 주석에 "레이블을 넣으면 실제 고가 거래가 이상치로 제거되어 평가 성능이 떨어지므로 피쳐만 사용"이라는 이유를 적어줘.
+4. 나머지 코드는 바꾸지 마.
