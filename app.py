@@ -144,6 +144,78 @@ def run_price_estimation(model: Any, metadata: dict[str, Any]) -> None:
     show_prediction(price, apartment_info, metadata)
 
 
+def calculate_loan_plan(
+    estimated_price: float,
+    ltv_percent: float,
+    annual_interest_percent: float,
+    loan_years: int,
+    monthly_income: float,
+) -> dict[str, float]:
+    """예상 매매가와 대출 조건으로 자금 계획을 계산합니다."""
+    loan_amount = estimated_price * ltv_percent / 100
+    own_capital = estimated_price - loan_amount
+    payment_count = loan_years * 12
+    monthly_rate = annual_interest_percent / 12 / 100
+
+    if loan_amount == 0:
+        monthly_payment = 0.0
+    elif monthly_rate == 0:
+        monthly_payment = loan_amount / payment_count
+    else:
+        rate_factor = (1 + monthly_rate) ** payment_count
+        monthly_payment = loan_amount * monthly_rate * rate_factor / (rate_factor - 1)
+
+    total_repayment = monthly_payment * payment_count
+    total_interest = total_repayment - loan_amount
+    repayment_to_income_percent = monthly_payment / monthly_income * 100
+
+    return {
+        "estimated_price": estimated_price,
+        "loan_amount": loan_amount,
+        "own_capital": own_capital,
+        "monthly_payment": monthly_payment,
+        "total_interest": total_interest,
+        "repayment_to_income_percent": repayment_to_income_percent,
+    }
+
+
+def show_loan_plan(loan_plan: dict[str, float]) -> None:
+    """자금 계획 결과와 상환 부담 안내를 출력합니다."""
+    print("\n자금 계획 결과:")
+    print(f"- 예상 매매가: {format_price(loan_plan['estimated_price'])}")
+    print(f"- 대출금: {format_price(loan_plan['loan_amount'])}")
+    print(f"- 필요한 자기자본: {format_price(loan_plan['own_capital'])}")
+    print(f"- 월 상환액: {loan_plan['monthly_payment']:,.2f} 만원")
+    print(f"- 총 이자: {loan_plan['total_interest']:,.2f} 만원")
+    print(f"- 소득 대비 상환 비율: {loan_plan['repayment_to_income_percent']:.2f}%")
+    if loan_plan["repayment_to_income_percent"] > 40:
+        print("소득 대비 상환 부담이 큽니다(참고: 은행권 DSR 규제 기준 40%)")
+    else:
+        print("상환 부담이 감당 가능한 수준입니다")
+    print("실제 대출 한도·금리는 금융기관 심사와 규제에 따라 다를 수 있음")
+
+
+def run_financial_planning(model: Any, metadata: dict[str, Any]) -> None:
+    """기능 B에 필요한 아파트 정보와 금융 조건을 입력받아 자금 계획을 계산합니다."""
+    apartment_info = collect_apartment_info(metadata)
+    estimated_price = predict_price(model, apartment_info)
+    print(f"\n예상 매매가: {format_price(estimated_price)}")
+
+    ltv_percent = read_number("대출 비율 LTV(%) (0~80): ", 0, 80)
+    annual_interest_percent = read_number("연 금리(%) (0~20): ", 0, 20)
+    loan_years = read_number("대출 기간(년) (1~50): ", 1, 50, integer=True)
+    monthly_income = read_number("월 소득(만원) (1~100000): ", 1, 100000)
+
+    loan_plan = calculate_loan_plan(
+        estimated_price,
+        ltv_percent,
+        annual_interest_percent,
+        loan_years,
+        monthly_income,
+    )
+    show_loan_plan(loan_plan)
+
+
 def main() -> None:
     """모델 파일을 불러오고 CLI 메뉴를 반복 실행합니다."""
     model, metadata = load_model_and_metadata()
@@ -153,16 +225,19 @@ def main() -> None:
     while True:
         print("\n메인 메뉴")
         print("1. 예상 매매가 계산")
+        print("2. 자금 계획 계산")
         print("0. 종료")
         choice = input("메뉴를 선택하세요: ").strip()
 
         if choice == "1":
             run_price_estimation(model, metadata)
+        elif choice == "2":
+            run_financial_planning(model, metadata)
         elif choice == "0":
             print("프로그램을 종료합니다.")
             return
         else:
-            print("잘못된 입력입니다. 1 또는 0을 입력해 주세요.")
+            print("잘못된 입력입니다. 0~2 중에서 입력해 주세요.")
 
 
 if __name__ == "__main__":
