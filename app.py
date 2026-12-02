@@ -216,6 +216,91 @@ def run_financial_planning(model: Any, metadata: dict[str, Any]) -> None:
     show_loan_plan(loan_plan)
 
 
+def judge_listing_price(
+    listing_price: float,
+    estimated_price: float,
+    evaluation_mae: float,
+) -> tuple[float, float, str]:
+    """호가와 모델 예측가 차이를 평가 데이터 MAE 기준으로 판정합니다."""
+    difference = listing_price - estimated_price
+    difference_percent = difference / estimated_price * 100
+
+    # 평가 데이터의 평균 절대 오차를 기준으로 호가의 적정성을 판단합니다.
+    if difference > evaluation_mae:
+        judgment = "고평가(비싸게 나온 매물)"
+    elif difference < -evaluation_mae:
+        judgment = "저평가(싸게 나온 매물)"
+    else:
+        judgment = "적정 가격"
+
+    return difference, difference_percent, judgment
+
+
+def show_listing_price_judgment(
+    listing_price: float,
+    estimated_price: float,
+    difference: float,
+    difference_percent: float,
+    judgment: str,
+    apartment_info: pd.DataFrame,
+    metadata: dict[str, Any],
+) -> None:
+    """호가 판정과 자치구 평균 대비 ㎡당 가격을 출력합니다."""
+    area = float(apartment_info.iloc[0]["건물면적(㎡)"])
+    district = str(apartment_info.iloc[0]["자치구명"])
+    listing_price_per_sqm = listing_price / area
+    district_average_per_sqm = float(
+        metadata["district_avg_price_per_sqm"][district]
+    )
+    district_difference_percent = (
+        listing_price_per_sqm / district_average_per_sqm - 1
+    ) * 100
+    evaluation_mae = float(metadata["evaluation_mae"])
+    difference_sign = "+" if difference >= 0 else "-"
+    difference_percent_sign = "+" if difference_percent >= 0 else ""
+
+    print("\n매물 가격 적정성 판단:")
+    print(f"- 매물 호가: {format_price(listing_price)}")
+    print(f"- 예상 매매가: {format_price(estimated_price)}")
+    print(
+        f"- 차이(호가 − 예상가): {difference_sign}"
+        f"{format_price(abs(difference))} "
+        f"({difference_percent_sign}{difference_percent:.2f}%)"
+    )
+    print(f"- 판정 결과: {judgment}")
+    print(f"- 판정 기준: ±{format_price(evaluation_mae)} (평가 데이터 MAE)")
+    print(f"- 매물 ㎡당 가격: {listing_price_per_sqm:,.2f} 만원/㎡")
+    print(f"- {district} 평균 ㎡당 가격: {district_average_per_sqm:,.2f} 만원/㎡")
+    if district_difference_percent > 0:
+        print(f"- 자치구 평균보다 {district_difference_percent:.2f}% 높음")
+    elif district_difference_percent < 0:
+        print(f"- 자치구 평균보다 {abs(district_difference_percent):.2f}% 낮음")
+    else:
+        print("- 자치구 평균과 동일한 수준")
+    print("모델 예측 기반 참고용이며 실제 거래 시 현장 확인 필요")
+
+
+def run_listing_price_judgment(model: Any, metadata: dict[str, Any]) -> None:
+    """기능 C의 아파트 정보와 호가를 입력받아 적정성을 판단합니다."""
+    apartment_info = collect_apartment_info(metadata)
+    listing_price = read_number("부동산 매물 호가(만원) (1~5000000): ", 1, 5_000_000)
+    estimated_price = predict_price(model, apartment_info)
+    difference, difference_percent, judgment = judge_listing_price(
+        listing_price,
+        estimated_price,
+        float(metadata["evaluation_mae"]),
+    )
+    show_listing_price_judgment(
+        listing_price,
+        estimated_price,
+        difference,
+        difference_percent,
+        judgment,
+        apartment_info,
+        metadata,
+    )
+
+
 def main() -> None:
     """모델 파일을 불러오고 CLI 메뉴를 반복 실행합니다."""
     model, metadata = load_model_and_metadata()
@@ -226,6 +311,7 @@ def main() -> None:
         print("\n메인 메뉴")
         print("1. 예상 매매가 계산")
         print("2. 자금 계획 계산")
+        print("3. 매물 가격 적정성 판단")
         print("0. 종료")
         choice = input("메뉴를 선택하세요: ").strip()
 
@@ -233,11 +319,13 @@ def main() -> None:
             run_price_estimation(model, metadata)
         elif choice == "2":
             run_financial_planning(model, metadata)
+        elif choice == "3":
+            run_listing_price_judgment(model, metadata)
         elif choice == "0":
             print("프로그램을 종료합니다.")
             return
         else:
-            print("잘못된 입력입니다. 0~2 중에서 입력해 주세요.")
+            print("잘못된 입력입니다. 0~3 중에서 입력해 주세요.")
 
 
 if __name__ == "__main__":
